@@ -29,7 +29,8 @@ final class TerrainNode: SKNode {
     private let rockTones: [[UInt8]]
     private var chunks: [Int: SKSpriteNode] = [:]
 
-    init(track: Track, terrain: Terrain, pointsPerMetre: CGFloat) {
+    init(track: Track, terrain: Terrain, pointsPerMetre: CGFloat, scenery: Scenery = .sunset) {
+        let art = ArtInfo.shared.theme(scenery)
         self.terrain = terrain
         self.pointsPerMetre = Double(pointsPerMetre)
         drawnEndX = terrain.length + TerrainNode.runOut
@@ -38,14 +39,14 @@ final class TerrainNode: SKNode {
             return start...(start + Double($0.kind.widthCells) * Track.cellWidth)
         }
         surfaces = track.pieces.filter { !$0.kind.isTerrain }
-        padTone = ArtInfo.shared.sun.map(UInt8.init)
+        padTone = art.sun.map(UInt8.init)
         let highest = PieceKind.allCases.map(\.height).max() ?? 0
         topRow = Int((highest * Double(pointsPerMetre)).rounded(.up)) + 4 + TerrainNode.bandHalf
-        sandTones = ArtInfo.shared.sand.map { $0.map(UInt8.init) }
-        rockTones = ArtInfo.shared.rock.map { $0.map(UInt8.init) }
+        sandTones = art.sand.map { $0.map(UInt8.init) }
+        rockTones = art.rock.map { $0.map(UInt8.init) }
         super.init()
 
-        let gate = SKSpriteNode(texture: Art.texture("gate"))
+        let gate = SKSpriteNode(texture: Art.texture("gate-\(scenery.rawValue)"))
         gate.anchorPoint = CGPoint(x: 0.5, y: 0)
         gate.position = CGPoint(x: terrain.finishX * pointsPerMetre,
                                 y: terrain.height(at: terrain.finishX) * pointsPerMetre - TerrainNode.gateSink)

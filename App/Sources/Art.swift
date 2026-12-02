@@ -1,3 +1,4 @@
+import RaceCore
 import SpriteKit
 
 /// Numbers written by `art/compose.py assets` next to the images, so code and art share one palette.
@@ -11,6 +12,16 @@ struct ArtInfo: Decodable, Sendable {
         let floor: [Int]
     }
 
+    /// The colours of one scenery; its images are named with the scenery, as in `backdrop-night`.
+    struct Theme: Decodable, Sendable {
+        let sand: [[Int]]
+        let rock: [[Int]]
+        let sky: [Int]
+        let sun: [Int]
+        let layers: [String: Layer]
+    }
+
+    /// The sunset scenery's colours, which the menus, the dashboard and the builder always use.
     let sand: [[Int]]
     let rock: [[Int]]
     let sky: [Int]
@@ -20,7 +31,14 @@ struct ArtInfo: Decodable, Sendable {
     let standFrames: Int
     /// Dashboard colours by name: cream, sand, orange, plum, hot.
     let dash: [String: [Int]]
-    let layers: [String: Layer]
+    let themes: [String: Theme]
+
+    func theme(_ scenery: Scenery) -> Theme {
+        guard let theme = themes[scenery.rawValue] ?? themes[Scenery.sunset.rawValue] else {
+            fatalError("art.json has no sceneries; run art/compose.py assets")
+        }
+        return theme
+    }
 
     static let shared: ArtInfo = {
         guard let url = Bundle.main.url(forResource: "art", withExtension: "json"),
@@ -43,5 +61,18 @@ enum Art {
 
     static func colour(_ rgb: [Int]) -> SKColor {
         SKColor(red: CGFloat(rgb[0]) / 255, green: CGFloat(rgb[1]) / 255, blue: CGFloat(rgb[2]) / 255, alpha: 1)
+    }
+}
+
+extension Scenery {
+    /// The scenery's name as the builder shows it.
+    var title: String {
+        switch self {
+        case .sunset: "SUNSET"
+        case .flats: "NOON"
+        case .twilight: "TWILIGHT"
+        case .mesa: "CANYON"
+        case .night: "NIGHT"
+        }
     }
 }

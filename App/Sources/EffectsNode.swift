@@ -23,7 +23,14 @@ final class EffectsNode: SKNode {
     private static let smokeRate = 16.0
     private static let minDustSpeed = 2.5
 
-    private let dustColours: [SKColor]
+    private var dustColours: [SKColor]
+    /// Dust takes the colour of the scenery's sand.
+    var scenery = Scenery.sunset {
+        didSet {
+            let art = ArtInfo.shared.theme(scenery)
+            dustColours = [art.sun, art.sand[0], art.sand[0], art.sand[3]].map(Art.colour)
+        }
+    }
     private let flameColours: [SKColor]
     private let smokeColours: [SKColor]
     private var particles: [Particle] = []

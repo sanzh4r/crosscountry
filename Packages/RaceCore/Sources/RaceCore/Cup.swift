@@ -1,3 +1,14 @@
+/// The look and music of a track: one per cup race, and the player's choice for a built track.
+public enum Scenery: String, Codable, CaseIterable, Sendable {
+    case sunset, flats, twilight, mesa, night
+
+    /// The scenery after this one, going round.
+    public var next: Scenery {
+        let all = Scenery.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+}
+
 /// A tournament: the built-in tracks ridden in order against the same three rivals, with points for
 /// each finishing place. Only the progress is stored; the rounds themselves are fixed.
 public struct Cup: Codable, Equatable, Sendable {
@@ -10,8 +21,11 @@ public struct Cup: Codable, Equatable, Sendable {
         public let rivals: [Rival.Skill]
         /// Seconds to beat on a solo run.
         public let targetTime: Double
+        public let scenery: Scenery
 
-        public init(id: String, name: String, track: Track, rivals: [Rival.Skill], targetTime: Double) {
+        public init(id: String, name: String, track: Track, rivals: [Rival.Skill], targetTime: Double,
+                    scenery: Scenery = .sunset) {
+            self.scenery = scenery
             self.id = id
             self.name = name
             self.track = track
@@ -29,11 +43,13 @@ public struct Cup: Codable, Equatable, Sendable {
         Round(id: "sunsetMile", name: "SUNSET MILE", track: .sunsetMile, rivals: [.rookie, .steady, .rookie],
               targetTime: 52),
         Round(id: "rattleFlats", name: "RATTLE FLATS", track: .rattleFlats, rivals: [.steady, .rookie, .steady],
-              targetTime: 57),
-        Round(id: "duskRun", name: "DUSK RUN", track: .duskRun, rivals: [.rookie, .steady, .sharp], targetTime: 75),
+              targetTime: 57, scenery: .flats),
+        Round(id: "duskRun", name: "DUSK RUN", track: .duskRun, rivals: [.rookie, .steady, .sharp], targetTime: 75,
+              scenery: .twilight),
         Round(id: "mesaSteps", name: "MESA STEPS", track: .mesaSteps, rivals: [.sharp, .steady, .steady],
-              targetTime: 71),
-        Round(id: "lastLight", name: "LAST LIGHT", track: .lastLight, rivals: [.steady, .sharp, .sharp], targetTime: 80),
+              targetTime: 71, scenery: .mesa),
+        Round(id: "lastLight", name: "LAST LIGHT", track: .lastLight, rivals: [.steady, .sharp, .sharp], targetTime: 80,
+              scenery: .night),
     ]
 
     /// Index of the race being ridden; `rounds.count` once the cup is over.

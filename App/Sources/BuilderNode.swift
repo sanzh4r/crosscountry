@@ -8,7 +8,7 @@ import SpriteKit
 @MainActor
 final class BuilderNode: SKNode {
     /// Something the scene has to do.
-    enum Request { case exit, save, test, race, delete }
+    enum Request { case exit, save, test, race, rename, scenery, delete }
 
     private static let kinds: [PieceKind] = [.smallHill, .bigHill, .rockRamp, .bumps, .mud, .boostPad]
     private static let itemSize = (width: 48, height: 34)
@@ -70,7 +70,8 @@ final class BuilderNode: SKNode {
     override init() {
         status = PixelLabel(colour: palette.cream, shadow: palette.dark, magnify: 2)
         super.init()
-        for (request, text) in [(Request.exit, "EXIT"), (.save, "SAVE"), (.test, "TEST"), (.race, "RACE"), (.delete, "DELETE")] {
+        for (request, text) in [(Request.exit, "EXIT"), (.save, "SAVE"), (.test, "TEST"), (.race, "RACE"),
+                                (.rename, "NAME"), (.scenery, "SCENE"), (.delete, "DELETE")] {
             buttons.append(makeButton(text, request: request))
         }
         let remove = makeButton("REMOVE", request: nil)
@@ -147,7 +148,7 @@ final class BuilderNode: SKNode {
     /// `size` is the visible area in art pixels; `bottomInset` is the part of it the device keeps clear.
     func layout(size: CGSize, bottomInset: CGFloat) {
         let top = size.height / 2
-        let gap: CGFloat = 6
+        let gap: CGFloat = 4
         var x = -(buttons.reduce(0) { $0 + $1.width } + gap * CGFloat(buttons.count - 1)) / 2
         for button in buttons {
             button.plate.position = CGPoint(x: x + button.width / 2, y: top - 18)
@@ -233,6 +234,14 @@ final class BuilderNode: SKNode {
     /// Centre of palette item `index`, for scripted snapshots.
     func debugItemPoint(_ index: Int) -> CGPoint { items[index].position }
     #endif
+
+    /// Shows `text` on the status line until the next change.
+    func announce(_ text: String) { refresh(note: text) }
+
+    func setName(_ name: String) {
+        trackName = name
+        refresh(note: "NAMED \(name)")
+    }
 
     func markSaved() {
         unsaved = false

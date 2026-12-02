@@ -41,13 +41,14 @@ final class GameScene: SKScene {
     /// Index of the track being ridden alone; nil in a cup race.
     private var solo: Int?
     /// A ride on the track open in the builder: alone to test it, or against the rivals.
-    private var built: (track: Track, name: String, rivals: Bool, serial: Int)?
+    private var built: (track: Track, name: String, rivals: Bool, serial: Int, scenery: Scenery)?
     private var builtRides = 0
     /// The race on screen: the built track, the solo track, or the cup's current race.
     private var round: Cup.Round {
         if let built {
             return Cup.Round(id: "built-\(built.serial)", name: built.name, track: built.track,
-                             rivals: built.rivals ? [.rookie, .steady, .sharp] : [], targetTime: 0)
+                             rivals: built.rivals ? [.rookie, .steady, .sharp] : [], targetTime: 0,
+                             scenery: built.scenery)
         }
         return solo.map { Cup.rounds[$0] } ?? cup.round
     }
@@ -108,7 +109,17 @@ final class GameScene: SKScene {
     private let menu = MenuNode()
 
     private enum Mode { case title, soloList, library, builder, countdown, racing, results, standings }
-    private var mode = Mode.title
+    private var mode = Mode.title {
+        didSet { sound.playMusic(for: inMenus ? .sunset : round.scenery) }
+    }
+    /// The track open in the builder, as saved.
+    private var editingTrack: SavedTrack? { editing.flatMap { id in library.tracks.first { $0.id == id } } }
+    /// Whether a finish on the track being ridden can be a best time: always in the cup and on solo
+    /// runs, on a built track only while its layout is the saved one.
+    private var keepsBest: Bool {
+        guard let built else { return true }
+        return editing.map { library.keepsBest(id: $0, on: built.track) } ?? false
+    }
     private let pauseButton = PauseButton()
     /// True while the player has the race stopped behind the pause panel.
     private var held = false
@@ -128,8 +139,17 @@ final class GameScene: SKScene {
     private var beatBest = false
     /// The player's fastest finish on the current track, kept between launches.
     private var bestTime: Double? {
-        get { built == nil ? UserDefaults.standard.object(forKey: "bestTime.\(round.id)") as? Double : nil }
-        set { if keepsRecords, built == nil { UserDefaults.standard.set(newValue, forKey: "bestTime.\(round.id)") } }
+        get {
+            if let built { return editingTrack.flatMap { $0.track == built.track ? $0.best : nil } }
+            return UserDefaults.standard.object(forKey: "bestTime.\(round.id)") as? Double
+        }
+        set {
+            if let built {
+                if let editing, let newValue { library.record(newValue, id: editing, on: built.track) }
+            } else if keepsRecords {
+                UserDefaults.standard.set(newValue, forKey: "bestTime.\(round.id)")
+            }
+        }
     }
 
     private var laidOutViewSize = CGSize.zero
@@ -157,12 +177,13 @@ final class GameScene: SKScene {
         #endif
         let round = cup.round
         race = Race(track: round.track, tuning: Tuning(), rivals: GameScene.rivalCount)
-        terrainNode = TerrainNode(track: round.track, terrain: race.terrain, pointsPerMetre: GameScene.pointsPerMetre)
+        terrainNode = TerrainNode(track: round.track, terrain: race.terrain, pointsPerMetre: GameScene.pointsPerMetre,
+                                  scenery: round.scenery)
         drawnRound = round.id
         super.init(size: GameScene.sceneSize)
+        show(round.scenery)
         if keepsRecords { UserDefaults.standard.set(unlockedTracks, forKey: GameScene.unlockedKey) }
         scaleMode = .aspectFill
-        backgroundColor = Art.colour(ArtInfo.shared.sky)
 
         terrainNode.zPosition = 0
         bikeNode.zPosition = 1
@@ -226,10 +247,12 @@ final class GameScene: SKScene {
         hud.soloCaption = solo == nil ? "" : "BEAT \(HUDNode.format(time: round.targetTime))"
         if round.id != drawnRound {
             terrainNode.removeFromParent()
-            terrainNode = TerrainNode(track: round.track, terrain: race.terrain, pointsPerMetre: GameScene.pointsPerMetre)
+            terrainNode = TerrainNode(track: round.track, terrain: race.terrain, pointsPerMetre: GameScene.pointsPerMetre,
+                                      scenery: round.scenery)
             terrainNode.zPosition = 0
             addChild(terrainNode)
             drawnRound = round.id
+            show(round.scenery)
         }
         raceNumber += 1
         seatRivals()
@@ -261,6 +284,13 @@ final class GameScene: SKScene {
         return library
     }
 
+    /// Dresses everything behind and around the track in `scenery`.
+    private func show(_ scenery: Scenery) {
+        background.scenery = scenery
+        for node in effects { node.scenery = scenery }
+        backgroundColor = Art.colour(ArtInfo.shared.theme(scenery).sky)
+    }
+
     // MARK: Track builder
 
     private func showLibrary() {
@@ -284,6 +314,7 @@ final class GameScene: SKScene {
         let saved = library.tracks[index]
         editing = saved.id
         builder.begin(saved.track, name: saved.name)
+        drawnBuilderRevision = -1
         enterBuilder()
     }
 
@@ -325,15 +356,50 @@ final class GameScene: SKScene {
         case .delete:
             if let editing { library.delete(id: editing) }
             showLibrary()
+        case .rename:
+            askForName()
+        case .scenery:
+            if let editing, let next = library.nextScenery(id: editing) {
+                drawnBuilderRevision = -1
+                builder.announce("SCENE - \(next.title)")
+            }
         case .test, .race:
             builtRides += 1
-            let name = library.tracks.first { $0.id == editing }?.name ?? "TRACK"
-            built = (builder.track, name, request == .race, builtRides)
+            built = (builder.track, editingTrack?.name ?? "TRACK", request == .race, builtRides,
+                     editingTrack?.scenery ?? .sunset)
             builder.isHidden = true
             selectionMarker.isHidden = true
             for shade in zoneShades { shade.isHidden = true }
             mode = .racing
             restart(with: race.tuning)
+        }
+    }
+
+    /// Asks for a new name for the track in the builder with the system keyboard.
+    private func askForName() {
+        guard let saved = editingTrack, let host = view?.window?.rootViewController else { return }
+        let alert = UIAlertController(title: "Track name",
+                                      message: "Up to \(TrackLibrary.maxNameLength) letters and digits.",
+                                      preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = saved.name
+            field.autocapitalizationType = .allCharacters
+            field.autocorrectionType = .no
+            field.clearButtonMode = .whileEditing
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self, weak alert] _ in
+            self?.rename(to: alert?.textFields?.first?.text ?? "")
+        })
+        host.present(alert, animated: true)
+    }
+
+    private func rename(to text: String) {
+        guard let editing else { return }
+        if library.rename(id: editing, to: text), let name = editingTrack?.name {
+            builder.setName(name)
+        } else {
+            builder.announce("USE LETTERS AND DIGITS")
         }
     }
 
@@ -344,9 +410,11 @@ final class GameScene: SKScene {
         if builder.revision != drawnBuilderRevision {
             let track = builder.drawnTrack
             terrainNode.removeFromParent()
-            terrainNode = TerrainNode(track: track, terrain: Terrain(track: track), pointsPerMetre: m)
+            let scenery = editingTrack?.scenery ?? .sunset
+            terrainNode = TerrainNode(track: track, terrain: Terrain(track: track), pointsPerMetre: m, scenery: scenery)
             terrainNode.zPosition = 0
             addChild(terrainNode)
+            show(scenery)
             drawnBuilderRevision = builder.revision
             drawnRound = "builder"
         }
@@ -439,7 +507,8 @@ final class GameScene: SKScene {
         mode = .results
         input.controlsVisible = false
         if built != nil {
-            menu.showResults(for: race, best: nil, newBest: false, lastRace: false, built: true)
+            menu.showResults(for: race, best: bestTime, newBest: beatBest, lastRace: false, built: true,
+                             unsaved: !keepsBest)
             return
         }
         if solo != nil {
@@ -651,7 +720,7 @@ final class GameScene: SKScene {
             // Brass for a win, or on a solo run for beating the target.
             sound.raceFinished(won: solo == nil ? race.position(of: 0) == 1 : race.time <= round.targetTime)
             resultsDelay = GameScene.resultsPause
-            beatBest = bestTime.map { race.time < $0 } ?? true
+            beatBest = keepsBest && (bestTime.map { race.time < $0 } ?? true)
             if beatBest { bestTime = race.time }
         }
         if after.targetLane != before.targetLane {
@@ -700,9 +769,28 @@ final class GameScene: SKScene {
             _ = sample.create(.short)
             _ = sample.create(.long)
             sample.save(Track(layout: "p1 _ h H _ m0 _ R _ b _ m1+m2 _ p0 _ H"), id: 1)
+            sample.record(41.23, id: 1, on: sample.tracks[0].track)
+            sample.rename(id: 2, to: "long haul")
             library = sample
             showLibrary()
             if snapshotMode == "length" { menu.showLengthChoice() }
+        case "named", "builtbest":
+            // A saved track, renamed and moved on to the night scenery; then a test ride to its finish.
+            var sample = TrackLibrary()
+            _ = sample.create(.short)
+            sample.save(Track(layout: "h _ H _ m1 _ R"), id: 1)
+            library = sample
+            edit(0)
+            rename(to: "big air")
+            for _ in 0..<4 { perform(BuilderNode.Request.scenery) }
+            if snapshotMode == "builtbest" {
+                perform(BuilderNode.Request.test)
+                var bike = BikeState()
+                bike.x = race.terrain.finishX - 40
+                race = Race(track: round.track, tuning: race.tuning, bike: bike, rivals: 0)
+                menu.hide()
+                hud.isHidden = false
+            }
         case "builtrace":
             builder.begin(Track(layout: "h _ H _ m1 _ R"), name: "TRACK 1")
             enterBuilder()

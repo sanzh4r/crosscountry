@@ -35,6 +35,27 @@ MUSIC = {
               "bassline, punchy drums, twangy surf-rock style lead melody on square and saw waves, upbeat and "
               "adventurous, around 150 bpm. Starts at full energy with no intro and keeps the same energy to the "
               "end with no fade-out, so it can loop.", 64),
+    # One tune per scenery; "theme" belongs to the sunset scenery and the title screen.
+    "theme-flats": ("Instrumental 16-bit console chiptune racing theme for a dirt bike race across sun-baked desert "
+                    "badlands at high noon. Galloping spaghetti-western rhythm, rattling shaker percussion like a "
+                    "rattlesnake, punchy drums, driving bassline, bright twangy whistling lead melody on square and "
+                    "saw waves, cheeky and swaggering, major key, around 160 bpm. Starts at full energy with no intro "
+                    "and keeps the same energy to the end with no fade-out, so it can loop.", 64),
+    "theme-twilight": ("Instrumental 16-bit console chiptune racing theme for a dirt bike race through the desert "
+                       "at twilight just after sunset. Cool and driving, minor key, pulsing arpeggiated bass, tight "
+                       "punchy drums, a smooth singing lead melody on square and saw waves with a hint of surf "
+                       "guitar twang, mysterious but fast, around 145 bpm. Starts at full energy with no intro and "
+                       "keeps the same energy to the end with no fade-out, so it can loop.", 64),
+    "theme-mesa": ("Instrumental 16-bit console chiptune racing theme for a dirt bike race climbing through red rock "
+                   "canyon country in golden morning light. Heroic and adventurous, major key, a bold climbing "
+                   "fanfare-like lead melody on square and saw waves, galloping drums, bouncing bassline, wide open "
+                   "western adventure feeling, around 150 bpm. Starts at full energy with no intro and keeps the "
+                   "same energy to the end with no fade-out, so it can loop.", 64),
+    "theme-night": ("Instrumental 16-bit console chiptune racing theme for the final race of a dirt bike "
+                    "championship, in the desert at night under a full moon. Urgent and tense, minor key, fast "
+                    "relentless bassline, hard driving drums, a dramatic soaring lead melody on square and saw waves "
+                    "with surf-rock twang, last-lap showdown feeling, around 170 bpm. Starts at full energy with no "
+                    "intro and keeps the same energy to the end with no fade-out, so it can loop.", 64),
     # Played when the player finishes second or later.
     "finish": ("Instrumental victory sting for an off-road motocross racing game. Triumphant overdriven rock guitar "
                "power chords with a soaring lead guitar melody, pounding live drums and bass, a motorbike engine rev "

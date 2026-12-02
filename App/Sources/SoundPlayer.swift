@@ -51,6 +51,7 @@ final class SoundPlayer {
     private var boostLoop: AVAudioPCMBuffer?
     private var effects: [Effect: AVAudioPCMBuffer] = [:]
     private var music: AVAudioPlayer?
+    private var musicName = "theme"
     /// The finish stings, full-quality pieces of music: brass for a win, rock for any other place.
     private var winFanfare: AVAudioPlayer?
     private var finishFanfare: AVAudioPlayer?
@@ -144,14 +145,30 @@ final class SoundPlayer {
                 engine.connect(voice, to: mixer, format: format)
             }
         }
-        if let url = Bundle.main.url(forResource: "theme", withExtension: "m4a") {
-            music = try? AVAudioPlayer(contentsOf: url)
-            music?.numberOfLoops = -1
-            music?.volume = SoundPlayer.musicVolume
-        }
+        music = SoundPlayer.tune("theme")
         winFanfare = SoundPlayer.fanfare("win")
         finishFanfare = SoundPlayer.fanfare("finish")
         startIfNeeded()
+    }
+
+    private static func tune(_ name: String) -> AVAudioPlayer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "m4a"),
+              let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        player.numberOfLoops = -1
+        player.volume = SoundPlayer.musicVolume
+        return player
+    }
+
+    /// Switches to the tune of `scenery` from its start; the sunset's tune is also the menus'.
+    /// Asking for the tune already playing changes nothing.
+    func playMusic(for scenery: Scenery) {
+        let name = scenery == .sunset ? "theme" : "theme-\(scenery.rawValue)"
+        guard name != musicName, let next = SoundPlayer.tune(name) else { return }
+        let wasPlaying = music?.isPlaying ?? false
+        music?.stop()
+        music = next
+        musicName = name
+        if wasPlaying { next.play() }
     }
 
     private static func fanfare(_ name: String) -> AVAudioPlayer? {

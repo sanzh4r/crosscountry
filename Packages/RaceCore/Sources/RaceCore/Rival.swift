@@ -56,18 +56,18 @@ public struct Rival: Sendable {
     /// keeps a rival at a human pace: a rider who never lifts is out of a player's reach.
     private var hesitation: Double {
         switch skill {
-        case .rookie: 0.85
-        case .steady: 0.8
-        case .sharp: 0.7
+        case .rookie: 0.83
+        case .steady: 0.78
+        case .sharp: 0.68
         }
     }
 
     /// Speed the rider is happy to hold, as a share of the boosted top speed; above it they roll off.
     private var comfort: Double {
         switch skill {
-        case .rookie: 0.315
-        case .steady: 0.335
-        case .sharp: 0.365
+        case .rookie: 0.325
+        case .steady: 0.345
+        case .sharp: 0.376
         }
     }
 

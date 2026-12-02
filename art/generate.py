@@ -54,6 +54,49 @@ ASSETS = {
 }
 
 
+def backdrop(text, seed):
+    """A 640x400 far backdrop for one scenery; its colours become that scenery's whole palette."""
+    body = {"description": "far sky backdrop painting for a side-scrolling motocross game, " + text +
+            ", no cacti, no foreground objects, no characters, no text, 16-bit pixel art, crisp clean pixels",
+            "image_size": {"width": 640, "height": 400}, "view": "side", "detail": "highly detailed", "seed": seed}
+    return "/create-image-pixen", body
+
+
+BACKDROPS = {
+    "flats": "desert badlands at high noon, clear turquoise blue sky fading to pale cream near the horizon, a few "
+             "small bright white cumulus clouds, small white-hot sun high in the sky, only tiny very distant pale "
+             "hazy mesas and buttes low along the horizon in soft blue-grey and dusty pink, no large or dark rock "
+             "formations, wide empty flat bleached pale salt-flat desert floor with shimmering heat haze filling "
+             "the lower third, cohesive limited palette of turquoise, pale cream, sandy yellow and terracotta",
+    "twilight": "desert at twilight just after sunset, no sun, deep teal upper sky fading through violet to a thin "
+                "glowing band of hot pink and orange on the horizon, a few first stars and a thin crescent moon, "
+                "long thin dark violet cloud streaks, only tiny very distant hazy mesas and buttes low along the "
+                "horizon in dusky violet, no large or dark rock formations, wide empty flat desert floor in dusky "
+                "mauve with soft haze filling the lower third, cohesive limited palette of deep teal, violet, hot "
+                "pink and dusty mauve",
+    "mesa": "red rock canyon country in golden morning light, warm golden yellow sky with towering peach and cream "
+            "cumulus clouds, pale sun disc glowing through haze left of centre, only very distant tiers of hazy "
+            "flat-topped mesas low along the horizon in rose and rust red, no large or dark rock formations, wide "
+            "empty flat warm ochre desert floor with soft golden dust haze filling the lower third, cohesive "
+            "limited palette of golden yellow, peach, rust red and cream",
+    "night": "desert at night, deep indigo and navy sky full of stars with a soft milky way band, big bright pale "
+             "full moon right of centre, a last thin strip of orange afterglow on the horizon, only tiny very "
+             "distant mesas and buttes low along the horizon as dark blue silhouettes, no large rock formations, "
+             "wide empty flat moonlit desert floor in pale slate blue with soft haze filling the lower third, "
+             "cohesive limited palette of navy, indigo, slate blue and a touch of burnt orange",
+}
+# Second try at the canyon sky: the first two grew rock overhangs across the top of the picture.
+ASSETS["backdrop-mesa-3"] = backdrop(BACKDROPS["mesa"] + ", open unobstructed sky across the whole top half, "
+                                     "no rock overhangs, no cave ceiling, no floating rocks, no cliffs at the "
+                                     "image edges, no boulders in the foreground", 6341)
+ASSETS["backdrop-mesa-4"] = backdrop(BACKDROPS["mesa"] + ", open unobstructed sky across the whole top half, "
+                                     "no rock overhangs, no cave ceiling, no floating rocks, no cliffs at the "
+                                     "image edges, no boulders in the foreground", 6342)
+for _name, _text in BACKDROPS.items():
+    for _k in (1, 2):
+        ASSETS[f"backdrop-{_name}-{_k}"] = backdrop(_text, 6300 + 10 * list(BACKDROPS).index(_name) + _k)
+
+
 def main():
     wanted = sys.argv[1:] or list(ASSETS)
     RAW.mkdir(parents=True, exist_ok=True)

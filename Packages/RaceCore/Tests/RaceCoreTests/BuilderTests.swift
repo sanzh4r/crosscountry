@@ -86,4 +86,27 @@ struct TrackLibraryTests {
     @Test func everyLengthIsAValidEmptyTrack() throws {
         for length in TrackLibrary.Length.allCases { try Track(lengthCells: length.rawValue, pieces: []).validate() }
     }
+    @Test func namesAreCleanedToWhatTheGameCanShow() {
+        #expect(TrackLibrary.cleanName("  my  first track!! ") == "MY FIRST T"); #expect(TrackLibrary.cleanName("dune-2") == "DUNE-2")
+        #expect(TrackLibrary.cleanName("трасса ✨") == nil); #expect(TrackLibrary.cleanName("   ") == nil)
+        var lib = TrackLibrary(); let id = lib.create(.short)!.id
+        let renamed = lib.rename(id: id, to: "big air"), empty = lib.rename(id: id, to: "!!"), unknown = lib.rename(id: 9, to: "x")
+        #expect(renamed); #expect(!empty); #expect(!unknown); #expect(lib.tracks[0].name == "BIG AIR")
+    }
+    @Test func aBestTimeBelongsToTheSavedLayout() {
+        var lib = TrackLibrary(); let id = lib.create(.short)!.id
+        let empty = lib.tracks[0].track, bumpy = Track(lengthCells: 80, pieces: [.init(kind: .bumps, cell: 30)])
+        let first = lib.record(40, id: id, on: empty), slower = lib.record(45, id: id, on: empty)
+        let faster = lib.record(38.5, id: id, on: empty), unsaved = lib.record(10, id: id, on: bumpy)
+        #expect(first); #expect(!slower); #expect(faster); #expect(!unsaved); #expect(lib.tracks[0].best == 38.5)
+        #expect(lib.keepsBest(id: id, on: empty)); #expect(!lib.keepsBest(id: id, on: bumpy))
+        lib.rename(id: id, to: "same"); lib.save(empty, id: id); #expect(lib.tracks[0].best == 38.5)
+        lib.save(bumpy, id: id); #expect(lib.tracks[0].best == nil)
+    }
+    @Test func aLibrarySavedBeforeBestTimesStillLoads() throws {
+        var lib = TrackLibrary(); _ = lib.create(.short)
+        let old = String(decoding: try JSONEncoder().encode(lib), as: UTF8.self)
+        #expect(!old.contains("best"))
+        #expect(try JSONDecoder().decode(TrackLibrary.self, from: Data(old.utf8)) == lib)
+    }
 }

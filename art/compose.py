@@ -22,6 +22,30 @@ PROBE = HERE / "probe"
 SCENE_W, SCENE_H = 640, 360
 PX_PER_M = 27
 BACKDROP = "backdrop-6112"
+
+# One scenery per cup track. Each takes its whole palette from its own backdrop. `ramp` relights the
+# shared props (drawn back-lit for the sunset) by brightness, dark to light, with `gamma` under 1
+# lifting the mid-tones for daylight; `sand` and `rock` are the ground's five tones, light to dark,
+# before they are snapped to the palette. `seed` shifts where the props stand.
+THEMES = {
+    "sunset": {"backdrop": "backdrop-6112"},
+    "flats": {"backdrop": "backdrop-flats-1", "gamma": 0.55, "seed": 101,
+              "ramp": [(86, 58, 60), (140, 92, 76), (190, 130, 96), (226, 178, 130), (250, 236, 200)],
+              "sand": [(244, 226, 180), (226, 196, 146), (196, 154, 110), (150, 110, 84), (104, 74, 66)],
+              "rock": [(236, 170, 120), (204, 120, 84), (160, 84, 64), (112, 58, 52), (72, 40, 44)]},
+    "twilight": {"backdrop": "backdrop-twilight-2", "gamma": 1.0, "seed": 202,
+                 "ramp": [(38, 28, 56), (64, 44, 84), (98, 62, 106), (160, 90, 120), (240, 130, 130)],
+                 "sand": [(190, 140, 150), (150, 104, 128), (112, 78, 110), (80, 58, 92), (52, 40, 70)],
+                 "rock": [(200, 130, 140), (150, 90, 110), (110, 66, 92), (78, 48, 76), (48, 32, 58)]},
+    "mesa": {"backdrop": "backdrop-mesa-3", "gamma": 0.7, "seed": 303,
+             "ramp": [(70, 34, 40), (120, 52, 46), (170, 80, 54), (214, 128, 72), (250, 214, 140)],
+             "sand": [(240, 196, 110), (220, 160, 84), (186, 120, 64), (140, 84, 52), (96, 54, 44)],
+             "rock": [(236, 150, 90), (196, 96, 62), (150, 64, 50), (108, 46, 44), (66, 32, 38)]},
+    "night": {"backdrop": "backdrop-night-1", "gamma": 1.0, "seed": 404,
+              "ramp": [(14, 16, 38), (26, 32, 62), (44, 54, 92), (84, 100, 140), (170, 190, 220)],
+              "sand": [(150, 166, 196), (110, 128, 166), (80, 96, 136), (56, 68, 104), (36, 44, 74)],
+              "rock": [(140, 150, 186), (100, 108, 150), (72, 78, 118), (50, 54, 88), (32, 34, 60)]},
+}
 BACKDROP_CROP_TOP = 40          # rows of the 640x400 backdrop hidden above the screen at rest
 GROUND_Y = 272                  # screen y (from top) of height 0 at rest
 PALETTE_SIZE = 56
@@ -43,8 +67,24 @@ def load(name):
     return Image.open(RAW / f"{name}.png").convert("RGBA")
 
 
-def master_palette():
-    q = load(BACKDROP).convert("RGB").quantize(PALETTE_SIZE, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+def relit(img, ramp, gamma):
+    """The image with every opaque pixel's colour replaced by the ramp colour for its brightness."""
+    out = img.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a < 128:
+                continue
+            t = ((0.3 * r + 0.59 * g + 0.11 * b) / 255) ** gamma * (len(ramp) - 1)
+            i = min(int(t), len(ramp) - 2)
+            f = t - i
+            px[x, y] = tuple(round(ramp[i][k] + (ramp[i + 1][k] - ramp[i][k]) * f) for k in range(3)) + (a,)
+    return out
+
+
+def master_palette(backdrop=BACKDROP):
+    q = load(backdrop).convert("RGB").quantize(PALETTE_SIZE, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     flat = q.getpalette()[:PALETTE_SIZE * 3]
     return [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
 
@@ -131,9 +171,9 @@ def recoloured(img, hue):
 PLANT = 3                                     # pieces sink this far into their floor
 
 
-def floor_tones(name, palette, haze_rgb):
+def floor_tones(name, palette, haze_rgb, sand=None):
     """(top, bottom) colours of the plain a layer stands on."""
-    sand = sand_colours(palette)
+    sand = sand or sand_colours(palette)
     haze = LAYERS[name][2]
     def hz(c):
         m = tuple(round(c[i] + (haze_rgb[i] - c[i]) * haze) for i in range(3))
@@ -141,13 +181,18 @@ def floor_tones(name, palette, haze_rgb):
     return (hz(sand[2]), hz(sand[3])) if name == "mid" else (hz(sand[3]), hz(sand[4]))
 
 
-def build_layer(name, palette, haze_rgb):
+def build_layer(name, palette, haze_rgb, theme=None):
+    theme = theme or {}
     pieces, parallax, haze, base_y, (gap_lo, gap_hi), seed = LAYERS[name]
+    pieces = theme.get(name, pieces)
+    seed += theme.get("seed", 0)
     width = STRIP_WIDTH[name]
-    sprites = [snap(trimmed(load(p)), palette, haze, haze_rgb) for p in pieces]
+    def lit(img):
+        return relit(img, theme["ramp"], theme["gamma"]) if "ramp" in theme else img
+    sprites = [snap(lit(trimmed(load(p))), palette, haze, haze_rgb) for p in pieces]
     tall = max(s.height for s in sprites)
     strip = Image.new("RGBA", (width, tall + FLOOR_ROWS), (0, 0, 0, 0))
-    top, bottom = floor_tones(name, palette, haze_rgb)
+    top, bottom = floor_tones(name, palette, haze_rgb, theme.get("tones"))
     px = strip.load()
     for y in range(tall - PLANT, tall + FLOOR_ROWS):
         d = y - (tall - PLANT)
@@ -171,9 +216,9 @@ def build_layer(name, palette, haze_rgb):
 
 # ---- ground -------------------------------------------------------------------------------------
 
-def sand_colours(palette):
+def sand_colours(palette, targets=None):
     """Five sand tones from the palette, light to dark, chosen by closeness to hand-picked targets."""
-    targets = [(238, 178, 104), (212, 140, 78), (176, 104, 62), (132, 72, 54), (92, 48, 52)]
+    targets = targets or [(238, 178, 104), (212, 140, 78), (176, 104, 62), (132, 72, 54), (92, 48, 52)]
     return [min(palette, key=lambda p: sum((p[i] - t[i]) ** 2 for i in range(3))) for t in targets]
 
 
@@ -218,9 +263,9 @@ def rock_colour(x, depth, alt, tones):
 ROCK_TONES = None
 
 
-def rock_tones(palette):
+def rock_tones(palette, targets=None):
     """Five red-sandstone tones from the palette, light to dark: redder and darker than the sand."""
-    targets = [(240, 160, 96), (196, 100, 66), (150, 68, 56), (108, 50, 52), (64, 34, 46)]
+    targets = targets or [(240, 160, 96), (196, 100, 66), (150, 68, 56), (108, 50, 52), (64, 34, 46)]
     return [min(palette, key=lambda p: sum((p[i] - t[i]) ** 2 for i in range(3))) for t in targets]
 
 
@@ -292,35 +337,53 @@ def render_frame(cam_m, palette, layers, backdrop, tones, bike=None, cam_up=0, f
     return frame
 
 
-def prepared():
-    palette = master_palette()
-    backdrop = snap(load(BACKDROP), palette)
+def prepared(theme_name="sunset"):
+    """Everything one scenery is made of: palette, backdrop, strips and ground tones."""
+    theme = dict(THEMES[theme_name])
+    palette = master_palette(theme["backdrop"])
+    backdrop = snap(load(theme["backdrop"]), palette)
     haze_rgb = haze_colour(backdrop)
-    layers = {n: build_layer(n, palette, haze_rgb) for n in LAYERS}
-    return palette, backdrop, layers, sand_colours(palette)
+    theme["tones"] = sand_colours(palette, theme.get("sand"))
+    layers = {n: build_layer(n, palette, haze_rgb, theme) for n in LAYERS}
+    return {"palette": palette, "backdrop": backdrop, "layers": layers, "haze": haze_rgb, "sand": theme["tones"],
+            "rock": rock_tones(palette, theme.get("rock")),
+            "floors": {n: floor_tones(n, palette, haze_rgb, theme["tones"]) for n in LAYERS}}
 
 
 def mock():
     global ROCK_TONES
-    palette, backdrop, layers, tones = prepared()
-    ROCK_TONES = rock_tones(palette)
-    haze_rgb = haze_colour(backdrop)
-    floors = {n: floor_tones(n, palette, haze_rgb) for n in LAYERS}
     bike = trimmed(load("probe-rider-64"))
     PROBE.mkdir(exist_ok=True)
-    for i, (cam, up) in enumerate(((6, 0), (24, 0), (38, 60), (60, 0), (80, 140))):
-        f = render_frame(cam, palette, layers, backdrop, tones, bike, up, floors)
-        f.resize((SCENE_W * 2, SCENE_H * 2), Image.NEAREST).save(PROBE / f"frame-{i}.png")
+    wanted = sys.argv[2:] or list(THEMES)
+    for name in wanted:
+        t = prepared(name)
+        ROCK_TONES = t["rock"]
+        print(name, "sand", t["sand"], "rock", t["rock"])
+        for i, (cam, up) in enumerate(((24, 0), (60, 0), (80, 140))):
+            f = render_frame(cam, t["palette"], t["layers"], t["backdrop"], t["sand"], bike, up, t["floors"])
+            f.save(PROBE / f"theme-{name}-{i}.png")
 
 
 def assets():
     import json
-    palette, backdrop, layers, tones = prepared()
-    haze_rgb = haze_colour(backdrop)
     OUT.mkdir(parents=True, exist_ok=True)
-    backdrop.convert("RGB").save(OUT / "backdrop.png")
-    for n, (strip, _, _) in layers.items():
-        strip.save(OUT / f"layer-{n}.png")
+    themes = {}
+    for name in THEMES:
+        t = prepared(name)
+        t["backdrop"].convert("RGB").save(OUT / f"backdrop-{name}.png")
+        for n, (strip, _, _) in t["layers"].items():
+            strip.save(OUT / f"layer-{n}-{name}.png")
+        snap(trimmed(load("gate")), t["palette"]).save(OUT / f"gate-{name}.png")
+        themes[name] = {
+            "sand": t["sand"], "rock": t["rock"], "sky": t["backdrop"].convert("RGB").getpixel((0, 0)),
+            "sun": max(t["palette"], key=sum),
+            "layers": {n: {"parallax": LAYERS[n][1], "baseAboveBottom": SCENE_H - LAYERS[n][3],
+                           "floorRows": FLOOR_ROWS, "floor": t["floors"][n][1]} for n in LAYERS},
+        }
+    for old in ("backdrop.png", "layer-mid.png", "layer-near.png", "gate.png"):
+        (OUT / old).unlink(missing_ok=True)
+    # The menus, the dashboard and the builder keep the sunset palette whatever the scenery.
+    palette, tones = prepared("sunset")["palette"], themes["sunset"]["sand"]
     # Ride loop: PixelLab animated the approved rider; every frame keeps one crop so they line up.
     ride = [Image.open(f).convert("RGBA") for f in sorted((RAW / "ride").glob("ride-*.png"))]
     boxes = [f.getbbox() for f in ride]
@@ -340,18 +403,15 @@ def assets():
     for i, f in enumerate(stand):
         save_rider(f, f"stand-{i}")
     (OUT / "bike.png").unlink(missing_ok=True)
-    if (RAW / "gate.png").exists():
-        snap(trimmed(load("gate")), palette).save(OUT / "gate.png")
     info = {
-        "sand": tones, "rock": rock_tones(palette), "sky": backdrop.convert("RGB").getpixel((0, 0)),
+        "sand": tones, "rock": themes["sunset"]["rock"], "sky": themes["sunset"]["sky"],
         "sun": max(palette, key=sum), "rideFrames": len(ride), "standFrames": len(stand),
         # Dashboard colours (the panel art itself comes from art/dash_mock.py export). "hot" is the
         # warning red, kept brighter than the palette so it cannot be missed.
         "dash": {**{k: min(palette, key=lambda p: sum((p[i] - c[i]) ** 2 for i in range(3)))
                     for k, c in {"cream": (246, 232, 184), "sand": (236, 178, 97), "orange": (223, 144, 83),
                                  "plum": (95, 55, 85)}.items()}, "hot": (216, 74, 62)},
-        "layers": {n: {"parallax": LAYERS[n][1], "baseAboveBottom": SCENE_H - LAYERS[n][3],
-                       "floorRows": FLOOR_ROWS, "floor": floor_tones(n, palette, haze_rgb)[1]} for n in LAYERS},
+        "themes": themes,
     }
     (OUT / "art.json").write_text(json.dumps(info, indent=1))
     print("wrote", sorted(p.name for p in OUT.iterdir()))

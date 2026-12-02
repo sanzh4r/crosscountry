@@ -417,8 +417,9 @@ final class MenuNode: SKNode {
         for i in libraryNames.indices {
             let saved = i < library.tracks.count ? library.tracks[i] : nil
             libraryNames[i].text = saved?.name ?? (i == 0 ? "NO TRACKS YET" : "")
-            libraryDetails[i].text = saved.map {
-                "\(Int(Double($0.track.lengthCells) * Track.cellWidth)) M \($0.track.pieces.count) PCS"
+            libraryDetails[i].text = saved.map { track in
+                track.best.map { "BEST \(HUDNode.format(time: $0))" }
+                    ?? "\(Int(Double(track.track.lengthCells) * Track.cellWidth)) M \(track.track.pieces.count) PCS"
             } ?? ""
         }
         libraryButtons[0].set(library.isFull ? nil : "NEW TRACK", .newTrack)
@@ -473,7 +474,7 @@ final class MenuNode: SKNode {
     /// `lastRace` is true for the cup's final race. On a solo run `target` is the time to beat.
     /// `built` is true for a ride on one of the player's own tracks, which goes back to the builder.
     func showResults(for race: Race, best: Double?, newBest: Bool, lastRace: Bool, target: Double? = nil,
-                     built: Bool = false) {
+                     built: Bool = false, unsaved: Bool = false) {
         hide()
         dim.isHidden = false
         resultsGroup.isHidden = false
@@ -484,7 +485,8 @@ final class MenuNode: SKNode {
         soloResultLine.isHidden = target == nil
         if built {
             placeLabel.text = alone ? "FINISHED" : "\(MenuNode.placeNames[min(place, 4) - 1]) PLACE"
-            bestLabel.text = ""
+            bestLabel.text = unsaved ? "SAVE TO KEEP A BEST"
+                : newBest ? "NEW BEST!" : best.map { "BEST \(HUDNode.format(time: $0))" } ?? ""
             resultButtons[0].set("RETRY", .again)
             resultButtons[1].set("EDIT", .title)
             updateResults(for: race)
