@@ -22,7 +22,7 @@ targets:
       - package: RaceCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.dunebikes.prototype
+        PRODUCT_BUNDLE_IDENTIFIER: com.dunebikes.game
         DEVELOPMENT_TEAM: P9WGCWJLAQ
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -31,6 +31,9 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        CFBundleDisplayName: Dune Bikes
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.racing-games
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
