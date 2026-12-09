@@ -32,6 +32,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Dune Bikes
+        CFBundleVersion: "2"
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.racing-games
         UILaunchScreen:
