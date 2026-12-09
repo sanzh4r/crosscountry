@@ -34,7 +34,9 @@ targets:
         CFBundleDisplayName: Dune Bikes
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.racing-games
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIApplicationSceneManifest:
