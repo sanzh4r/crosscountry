@@ -22,10 +22,15 @@ public struct Cup: Codable, Equatable, Sendable {
         /// Seconds to beat on a solo run.
         public let targetTime: Double
         public let scenery: Scenery
+        /// Goes up when the track's layout changes, so best times from the old layout are not kept.
+        public let revision: Int
+        /// The name best times are saved under.
+        public var bestKey: String { revision > 1 ? "\(id).\(revision)" : id }
 
         public init(id: String, name: String, track: Track, rivals: [Rival.Skill], targetTime: Double,
-                    scenery: Scenery = .sunset) {
+                    scenery: Scenery = .sunset, revision: Int = 1) {
             self.scenery = scenery
+            self.revision = revision
             self.id = id
             self.name = name
             self.track = track
@@ -47,9 +52,9 @@ public struct Cup: Codable, Equatable, Sendable {
         Round(id: "duskRun", name: "DUSK RUN", track: .duskRun, rivals: [.rookie, .steady, .sharp], targetTime: 75,
               scenery: .twilight),
         Round(id: "mesaSteps", name: "MESA STEPS", track: .mesaSteps, rivals: [.sharp, .steady, .steady],
-              targetTime: 71, scenery: .mesa),
-        Round(id: "lastLight", name: "LAST LIGHT", track: .lastLight, rivals: [.steady, .sharp, .sharp], targetTime: 80,
-              scenery: .night),
+              targetTime: 75, scenery: .mesa, revision: 2),
+        Round(id: "lastLight", name: "LAST LIGHT", track: .lastLight, rivals: [.steady, .sharp, .sharp], targetTime: 87,
+              scenery: .night, revision: 2),
     ]
 
     /// Index of the race being ridden; `rounds.count` once the cup is over.

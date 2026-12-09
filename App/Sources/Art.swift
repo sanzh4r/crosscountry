@@ -1,5 +1,6 @@
 import RaceCore
 import SpriteKit
+import UIKit
 
 /// Numbers written by `art/compose.py assets` next to the images, so code and art share one palette.
 struct ArtInfo: Decodable, Sendable {
@@ -57,6 +58,22 @@ enum Art {
         let texture = SKTexture(imageNamed: name)
         texture.filteringMode = .nearest
         return texture
+    }
+
+    /// A bundled image's pixels as RGBA bytes, top row first; nil when the image is missing.
+    static func pixels(_ name: String) -> (width: Int, height: Int, rgba: [UInt8])? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let image = UIImage(contentsOfFile: url.path)?.cgImage else { return nil }
+        let width = image.width, height = image.height
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? (width, height, rgba) : nil
     }
 
     static func colour(_ rgb: [Int]) -> SKColor {

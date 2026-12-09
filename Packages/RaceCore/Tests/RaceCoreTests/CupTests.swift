@@ -79,5 +79,7 @@ struct CupTests {
     @Test func everyRoundHasThreeRivals() {
         for round in Cup.rounds { #expect(round.rivals.count == 3) }
         #expect(Set(Cup.rounds.map(\.id)).count == 5)
+        // The two tracks that gained kickers keep their names but not their old best times.
+        #expect(Cup.rounds.map(\.bestKey) == ["sunsetMile", "rattleFlats", "duskRun", "mesaSteps.2", "lastLight.2"])
     }
 }

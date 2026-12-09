@@ -96,6 +96,14 @@ for _name, _text in BACKDROPS.items():
     for _k in (1, 2):
         ASSETS[f"backdrop-{_name}-{_k}"] = backdrop(_text, 6300 + 10 * list(BACKDROPS).index(_name) + _k)
 
+# The cut face of the kicker ramp: a flat wall that the game masks with the ramp's curve.
+for _k in (1, 2):
+    ASSETS[f"kicker-{_k}"] = pixen(
+        224, 96, "flat front view of the side wall of a motocross freestyle stunt ramp, weathered wooden planks "
+        "braced with thick diagonal timber cross-beams and upright posts, rusty steel bolts and brackets, the wall "
+        "fills the whole picture to every edge, evenly lit, no sky, no ground, no perspective, no characters, "
+        "no text", 7200 + _k)
+
 
 def main():
     wanted = sys.argv[1:] or list(ASSETS)

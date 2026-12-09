@@ -374,6 +374,8 @@ def assets():
         for n, (strip, _, _) in t["layers"].items():
             strip.save(OUT / f"layer-{n}-{name}.png")
         snap(trimmed(load("gate")), t["palette"]).save(OUT / f"gate-{name}.png")
+        # The kicker's timber wall, cut to the piece's width (8 m); the game masks it with the ramp's curve.
+        snap(load("kicker-1").crop((4, 0, 4 + 8 * PX_PER_M, 96)), t["palette"]).save(OUT / f"kicker-{name}.png")
         themes[name] = {
             "sand": t["sand"], "rock": t["rock"], "sky": t["backdrop"].convert("RGB").getpixel((0, 0)),
             "sun": max(t["palette"], key=sum),

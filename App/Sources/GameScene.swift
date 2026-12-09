@@ -25,6 +25,13 @@ final class GameScene: SKScene {
     private static let minImpact = 3.0
     /// Rate (1/s) at which the camera closes the vertical gap to the bike.
     private static let cameraVerticalEasing = 4.0
+    /// High jumps pull the camera back: nothing below `start` metres above the ground, the full
+    /// `maxZoomOut` from `full` metres up, eased at `zoomEasing` (1/s).
+    private static let zoomHeights: (start: Double, full: Double) = (5, 13)
+    private static let maxZoomOut: CGFloat = 1.6
+    private static let zoomEasing = 4.0
+    /// Share of the visible height under the bike when fully pulled back, so the ground stays in view.
+    private static let zoomedBikeHeight: CGFloat = 0.82
     /// Frame gaps longer than this (the view was paused or the app was in the background) count as zero.
     private static let maxFrameGap = 0.25
 
@@ -141,13 +148,13 @@ final class GameScene: SKScene {
     private var bestTime: Double? {
         get {
             if let built { return editingTrack.flatMap { $0.track == built.track ? $0.best : nil } }
-            return UserDefaults.standard.object(forKey: "bestTime.\(round.id)") as? Double
+            return UserDefaults.standard.object(forKey: "bestTime.\(round.bestKey)") as? Double
         }
         set {
             if let built {
                 if let editing, let newValue { library.record(newValue, id: editing, on: built.track) }
             } else if keepsRecords {
-                UserDefaults.standard.set(newValue, forKey: "bestTime.\(round.id)")
+                UserDefaults.standard.set(newValue, forKey: "bestTime.\(round.bestKey)")
             }
         }
     }
@@ -159,6 +166,9 @@ final class GameScene: SKScene {
     private var bikeFraction = GameScene.bikeScreenFraction.slow
     /// The camera's height before any shake is added.
     private var cameraHeight: CGFloat = 0
+    /// How far the camera is pulled back: 1 is the normal view.
+    private var zoom: CGFloat = 1
+    private let flipLabel = PixelLabel("FLIP!", colour: Palette.shared.cream, shadow: Palette.shared.dark, magnify: 4)
 
     /// The current race tuning.
     var tuning: Tuning { race.tuning }
@@ -202,6 +212,9 @@ final class GameScene: SKScene {
         cameraNode.addChild(background)
         cameraNode.addChild(overlay)
         overlay.addChild(hud)
+        flipLabel.alpha = 0
+        flipLabel.zPosition = 5
+        overlay.addChild(flipLabel)
         input.attach(to: overlay)
         menu.zPosition = 5
         overlay.addChild(menu)
@@ -431,6 +444,8 @@ final class GameScene: SKScene {
         let restY = visibleSize.height / 2 - GameScene.groundBaseline
         let x = CGFloat(builder.scroll) * m
         cameraHeight = restY
+        zoom = 1
+        cameraNode.setScale(1)
         cameraNode.position = CGPoint(x: x, y: restY)
         background.update(cameraX: x, rise: 0, visible: visibleSize)
         terrainNode.show(minX: x - visibleSize.width / 2, maxX: x + visibleSize.width / 2)
@@ -470,7 +485,7 @@ final class GameScene: SKScene {
         let open = unlockedTracks
         menu.showSoloList(Cup.rounds.enumerated().map { i, round in
             MenuNode.SoloRow(name: round.name, target: round.targetTime,
-                             best: UserDefaults.standard.object(forKey: "bestTime.\(round.id)") as? Double,
+                             best: UserDefaults.standard.object(forKey: "bestTime.\(round.bestKey)") as? Double,
                              unlocked: i < open)
         })
     }
@@ -680,6 +695,12 @@ final class GameScene: SKScene {
         #if DEBUG
         if snapshotMode != nil {
             if snapshotMode == "wheelie" { return RiderInput(gas: true, lean: race.bike.wheelie < 0.6 ? -1 : 0) }
+            if snapshotMode == "kicker" {
+                // Boost into the kicker, then lean back until the bike has come round.
+                let flying = race.bike.phase == .airborne
+                return RiderInput(gas: true, boost: !flying && race.bike.x > 30 && race.bike.x < 100,
+                                  lean: flying && race.bike.airSpin < 5.3 ? -1 : 0)
+            }
             return RiderInput(gas: true, boost: race.time < 2.2 || (race.time > 4 && race.time < 6.5), lean: 0)
         }
         #endif
@@ -716,6 +737,12 @@ final class GameScene: SKScene {
     /// Sounds for what changed on the player's bike in one step (landings are handled with their dust).
     private func playEvents(from before: BikeState, to after: BikeState) {
         if before.stallRemaining == 0, after.stallRemaining > 0 { sound.play(.stall) }
+        if after.flips > before.flips {
+            sound.play(.pad)
+            flipLabel.removeAllActions()
+            flipLabel.alpha = 1
+            flipLabel.run(.sequence([.wait(forDuration: 0.9), .fadeOut(withDuration: 0.3)]))
+        }
         if !before.finished, after.finished {
             // Brass for a win, or on a solo run for beating the target.
             sound.raceFinished(won: solo == nil ? race.position(of: 0) == 1 : race.time <= round.targetTime)
@@ -795,6 +822,10 @@ final class GameScene: SKScene {
             builder.begin(Track(layout: "h _ H _ m1 _ R"), name: "TRACK 1")
             enterBuilder()
             perform(BuilderNode.Request.race)
+        case "kicker":
+            builder.begin(Track(layout: "_ _ _ _ _ _ _ _ _ _ _ _ K _ _ _ m1 _ m0+m2 _ _ _ _ h"), name: "KICKER")
+            enterBuilder()
+            perform(BuilderNode.Request.test)
         case "builder":
             builder.begin(Track(lengthCells: 80, pieces: []), name: "TRACK 1")
             enterBuilder()
@@ -835,7 +866,7 @@ final class GameScene: SKScene {
         let finger = ObjectIdentifier(self)
         func world(_ p: CGPoint) -> CGPoint { CGPoint(x: cameraNode.position.x + p.x, y: cameraNode.position.y + p.y) }
         let ground = -(visibleSize.height / 2 - GameScene.groundBaseline)
-        for (item, drop) in [(0, CGPoint(x: 40, y: ground + 40)), (4, CGPoint(x: 230, y: ground - 20))] {
+        for (item, drop) in [(0, CGPoint(x: 40, y: ground + 40)), (5, CGPoint(x: 230, y: ground - 20))] {
             let from = builder.debugItemPoint(item)
             _ = builder.touchBegan(finger, at: from, world: world(from))
             builder.touchMoved(finger, at: drop, world: world(drop))
@@ -847,7 +878,36 @@ final class GameScene: SKScene {
         builder.touchEnded(finger, at: tap, world: world(tap))
     }
 
+    /// SNAPSHOT_VIEW="width,height,sideInset,bottomInset" in view points: the window takes that size
+    /// (Mac only) and the layout uses those safe-area insets, to frame a given device's screen.
+    private static let snapshotView: [CGFloat] = (ProcessInfo.processInfo.environment["SNAPSHOT_VIEW"] ?? "")
+        .split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }
+    fileprivate static var snapshotInsets: UIEdgeInsets? {
+        snapshotView.count == 4
+            ? UIEdgeInsets(top: 0, left: snapshotView[2], bottom: snapshotView[3], right: snapshotView[2]) : nil
+    }
+
+    private func sizeSnapshotWindow() {
+        #if targetEnvironment(macCatalyst)
+        guard GameScene.snapshotView.count == 4, let restrictions = view?.window?.windowScene?.sizeRestrictions else { return }
+        let wanted = CGSize(width: GameScene.snapshotView[0], height: GameScene.snapshotView[1])
+        if restrictions.maximumSize != wanted {
+            restrictions.minimumSize = wanted
+            restrictions.maximumSize = wanted
+        }
+        #endif
+    }
+
     private func saveDueSnapshot(after elapsed: Double) {
+        sizeSnapshotWindow()
+        if snapshotClock == 0, ProcessInfo.processInfo.environment["SNAPSHOT_LOGO"] != nil, let view {
+            // The title lettering on its own, for the launch screen artwork.
+            let logo = PixelLabel("DUNE BIKES", colour: [246, 232, 184], shadow: [216, 74, 62], magnify: 1)
+            if let image = view.texture(from: logo)?.cgImage() {
+                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? UIImage(cgImage: image).pngData()?.write(to: folder.appendingPathComponent("logo.png"))
+            }
+        }
         snapshotClock += elapsed
         runBuilderScript()
         guard let due = snapshotTimes.first, snapshotClock >= due, let view,
@@ -856,6 +916,7 @@ final class GameScene: SKScene {
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let url = folder.appendingPathComponent("snapshot-\(Int((due * 10).rounded())).png")
         try? UIImage(cgImage: image).pngData()?.write(to: url)
+        print("view", view.bounds.size, "image", image.width, image.height)
         print("snapshot", url.path, "fps", 1 / max(view.preferredFramesPerSecond == 0 ? 0.016 : lastFrameGap, 0.001))
         print("sound", sound.status)
         if snapshotTimes.isEmpty { exit(0) }
@@ -936,25 +997,46 @@ final class GameScene: SKScene {
         let pace = CGFloat(min(race.bike.speed / race.tuning.boostTopSpeed, 1))
         let targetFraction = fractions.slow + (fractions.fast - fractions.slow) * pace
         let restY = visibleSize.height / 2 - GameScene.groundBaseline
-        let targetY = race.bike.y * m + restY
+        // Pull back as the bike climbs high above the ground, and show more of what is under it.
+        let heights = GameScene.zoomHeights
+        // On the way up it is the height the jump will reach that counts, so the view opens early.
+        let flying = race.bike.phase == .airborne
+        let reach = race.bike.vy > 0 ? race.bike.vy * race.bike.vy / (2 * race.tuning.gravity) : 0
+        let altitude = flying ? race.bike.y + reach - race.terrain.height(at: race.bike.x) : 0
+        let climb = CGFloat(min(max((altitude - heights.start) / (heights.full - heights.start), 0), 1))
+        let targetZoom = 1 + (GameScene.maxZoomOut - 1) * climb * climb * (3 - 2 * climb)
+        if snapCamera {
+            zoom = 1
+        } else {
+            zoom += (targetZoom - zoom) * (1 - exp(-GameScene.zoomEasing * elapsed))
+            if abs(zoom - 1) < 0.001 && targetZoom == 1 { zoom = 1 }
+        }
+        let shown = CGSize(width: visibleSize.width * zoom, height: visibleSize.height * zoom)
+        let pulledBack = (zoom - 1) / (GameScene.maxZoomOut - 1)
+        let restShare = GameScene.groundBaseline / visibleSize.height
+        let underBike = restShare + (GameScene.zoomedBikeHeight - restShare) * pulledBack
+        // Never lower than the view whose bottom edge is the resting one.
+        let targetY = max(race.bike.y * m + (0.5 - underBike) * shown.height, shown.height / 2 - GameScene.groundBaseline)
         var y = targetY
         if snapCamera {
             bikeFraction = targetFraction
         } else {
             bikeFraction += (targetFraction - bikeFraction) * (1 - exp(-GameScene.lookAheadEasing * elapsed))
             let blend = 1 - exp(-GameScene.cameraVerticalEasing * elapsed)
-            y = cameraHeight + (targetY - cameraHeight) * blend
+            y = max(cameraHeight + (targetY - cameraHeight) * blend, shown.height / 2 - GameScene.groundBaseline)
         }
-        let offsetX = visibleSize.width * (0.5 - bikeFraction)
-        let maxCameraX = terrainNode.drawnEndX * m - visibleSize.width / 2
+        let offsetX = shown.width * (0.5 - bikeFraction)
+        let maxCameraX = terrainNode.drawnEndX * m - shown.width / 2
         let x = min(race.bike.x * m + offsetX, maxCameraX)
         // The shake moves only what the camera shows of the world; the remembered height stays clean.
         cameraHeight = y
         shake *= CGFloat(exp(-GameScene.shakeDecay * elapsed))
         let jolt = shake < 0.5 ? CGPoint.zero
             : CGPoint(x: (CGFloat.random(in: -1...1) * shake).rounded(), y: (CGFloat.random(in: -1...1) * shake).rounded())
+        cameraNode.setScale(zoom)
         cameraNode.position = CGPoint(x: x + jolt.x, y: y + jolt.y)
-        background.update(cameraX: x, rise: y - restY, visible: visibleSize)
+        // The scenery is fixed to the screen; it only needs to know how far the ground line has sunk on it.
+        background.update(cameraX: x, rise: y / zoom - restY, visible: visibleSize)
 
         for (i, bike) in race.bikes.enumerated() {
             let angle = CGFloat(bike.angle)
@@ -967,7 +1049,7 @@ final class GameScene: SKScene {
                             bikeVelocity: CGVector(dx: bike.vx * m, dy: bike.vy * m),
                             boosting: i < lastInputs.count && lastInputs[i].boost, elapsed: elapsed)
         }
-        terrainNode.show(minX: x - visibleSize.width / 2, maxX: x + visibleSize.width / 2)
+        terrainNode.show(minX: x - shown.width / 2, maxX: x + shown.width / 2)
     }
 
     /// Scales the overlay to view points and lays out the HUD and buttons whenever the view's size
@@ -975,7 +1057,11 @@ final class GameScene: SKScene {
     private func layoutOverlayIfNeeded() {
         guard let view else { return }
         let viewSize = view.bounds.size
+        #if DEBUG
+        let insets = GameScene.snapshotInsets ?? view.safeAreaInsets
+        #else
         let insets = view.safeAreaInsets
+        #endif
         guard viewSize.width > 0, viewSize.height > 0,
               viewSize != laidOutViewSize || insets != laidOutInsets else { return }
         laidOutViewSize = viewSize
@@ -986,6 +1072,8 @@ final class GameScene: SKScene {
         visibleSize = CGSize(width: viewSize.width / scale, height: viewSize.height / scale)
         overlay.setScale(1 / scale)
         hud.layout(viewSize: viewSize, insets: insets, pixel: scale)
+        flipLabel.setScale(scale)
+        flipLabel.position = CGPoint(x: 0, y: viewSize.height * 0.16)
         input.layout(viewSize: viewSize, insets: insets, pixel: scale)
         pauseButton.setScale(scale)
         let half = CGFloat(PauseButton.width) * scale / 2

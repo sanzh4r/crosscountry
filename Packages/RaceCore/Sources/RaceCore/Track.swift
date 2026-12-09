@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PieceKind: String, Codable, Sendable, CaseIterable {
-    case smallHill, bigHill, rockRamp, bumps, mud, boostPad
+    case smallHill, bigHill, rockRamp, bumps, mud, boostPad, kicker
 
     public var widthCells: Int {
         switch self {
@@ -11,6 +11,7 @@ public enum PieceKind: String, Codable, Sendable, CaseIterable {
         case .bumps: 3
         case .mud: 2
         case .boostPad: 1
+        case .kicker: 2
         }
     }
 
@@ -21,6 +22,7 @@ public enum PieceKind: String, Codable, Sendable, CaseIterable {
         case .bigHill: 3.5
         case .rockRamp: 2.5
         case .bumps: 0.5
+        case .kicker: 3
         case .mud, .boostPad: 0
         }
     }
@@ -28,7 +30,7 @@ public enum PieceKind: String, Codable, Sendable, CaseIterable {
     public var isTerrain: Bool {
         switch self {
         case .mud, .boostPad: false
-        case .smallHill, .bigHill, .rockRamp, .bumps: true
+        case .smallHill, .bigHill, .rockRamp, .bumps, .kicker: true
         }
     }
 }

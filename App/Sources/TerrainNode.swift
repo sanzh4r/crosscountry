@@ -4,6 +4,7 @@ import SpriteKit
 /// The ground, painted pixel by pixel in chunks that are made as the camera reaches them, plus the
 /// finish gate. One scene point is one art pixel. The track's top is drawn as a band seen from
 /// above: three lanes, the far one highest, with mud and boost pads painted into their lane.
+/// A kicker is a timber ramp: its cut face is the scenery's `kicker` image, masked by the ramp's curve.
 @MainActor
 final class TerrainNode: SKNode {
     static let leadIn = 50.0                   // metres drawn before x = 0
@@ -20,6 +21,11 @@ final class TerrainNode: SKNode {
     private let terrain: Terrain
     private let pointsPerMetre: Double
     private let rockRanges: [ClosedRange<Double>]
+    /// Start (metres) of every kicker.
+    private let kickerStarts: [Double]
+    private let kickerWall: (width: Int, height: Int, rgba: [UInt8])?
+    /// Deck colours of a kicker: plank, seam between planks, lit edge.
+    private let deckTones: [[UInt8]]
     private let surfaces: [PlacedPiece]
     /// Half the height of the lane band: the middle lane's line is the terrain height itself.
     private static let bandHalf = 13
@@ -38,6 +44,9 @@ final class TerrainNode: SKNode {
             let start = Double($0.cell) * Track.cellWidth
             return start...(start + Double($0.kind.widthCells) * Track.cellWidth)
         }
+        kickerStarts = track.pieces.filter { $0.kind == .kicker }.map { Double($0.cell) * Track.cellWidth }
+        kickerWall = kickerStarts.isEmpty ? nil : Art.pixels("kicker-\(scenery.rawValue)")
+        deckTones = TerrainNode.deckTones(of: kickerWall) ?? art.rock.prefix(3).map { $0.map(UInt8.init) }
         surfaces = track.pieces.filter { !$0.kind.isTerrain }
         padTone = art.sun.map(UInt8.init)
         let highest = PieceKind.allCases.map(\.height).max() ?? 0
@@ -74,6 +83,28 @@ final class TerrainNode: SKNode {
             node.removeFromParent()
             chunks[index] = nil
         }
+    }
+
+    /// The wall image's colours by brightness: a light plank, a dark seam and the lightest for lit edges.
+    private static func deckTones(of wall: (width: Int, height: Int, rgba: [UInt8])?) -> [[UInt8]]? {
+        guard let wall else { return nil }
+        var seen = Set<[UInt8]>()
+        for i in stride(from: 0, to: wall.rgba.count, by: 4) { seen.insert(Array(wall.rgba[i..<i + 3])) }
+        let byLight = seen.sorted { $0.reduce(0) { $0 + Int($1) } < $1.reduce(0) { $0 + Int($1) } }
+        guard byLight.count >= 3 else { return nil }
+        return [byLight[byLight.count * 3 / 4], byLight[byLight.count / 5], byLight[byLight.count - 1]]
+    }
+
+    /// The kicker's deck seen from above: planks laid across the track, with the lane lines kept.
+    private func deckColour(local: Int, row: Int) -> [UInt8] {
+        let rows = TerrainNode.bandHalf * 2
+        let laneHeight = Double(rows) / Double(Track.laneCount)
+        if row == rows - 1 { return deckTones[1] }
+        if row == 0 { return deckTones[2] }
+        if local % 9 == 0 { return deckTones[1] }
+        let onLine = (1..<Track.laneCount).contains { Int((Double($0) * laneHeight).rounded()) == row }
+        if onLine && (local / 9) % 2 == 0 { return deckTones[2] }
+        return deckTones[0]
     }
 
     /// Colour of the track's top face at band row `row` (0 = near edge, `2 * bandHalf - 1` = far edge).
@@ -116,6 +147,10 @@ final class TerrainNode: SKNode {
             let surface = middle - half
             let far = min(middle + half, topRow)
             let isRock = rockRanges.contains { $0.contains(xm) }
+            let kickerWidth = Double(PieceKind.kicker.widthCells) * Track.cellWidth
+            // Pixel column inside a kicker, if this column crosses one.
+            let kickerColumn = kickerStarts.first { xm >= $0 && xm < $0 + kickerWidth }
+                .map { wx - Int(($0 * pointsPerMetre).rounded()) }
             let cell = Int((xm / Track.cellWidth).rounded(.down))
             let here = xm >= 0 ? surfaces.filter { cell >= $0.cell && cell < $0.cell + $0.kind.widthCells } : []
             guard far > bottom else { continue }
@@ -123,8 +158,16 @@ final class TerrainNode: SKNode {
                 let depth = surface - 1 - y
                 var rgb = isRock ? rockTones[GroundPainter.rock(x: wx, depth: max(depth, 0), alt: y + 1)]
                                  : sandTones[GroundPainter.sand(x: wx, depth: max(depth, 0))]
-                if y >= surface {
+                if let kickerColumn, y >= surface {
+                    rgb = deckColour(local: kickerColumn, row: y - surface)
+                } else if y >= surface {
                     rgb = bandColour(x: wx, row: y - surface, isRock: isRock, surfaces: here)
+                } else if let kickerColumn, let wall = kickerWall, y >= -half {
+                    // The timber wall stands on the flat ground's near edge and is cut off by the deck.
+                    let column = min(max(kickerColumn, 0), wall.width - 1)
+                    let row = min(max(wall.height - 1 - (y + half), 0), wall.height - 1)
+                    let at = (row * wall.width + column) * 4
+                    rgb = [wall.rgba[at], wall.rgba[at + 1], wall.rgba[at + 2]]
                 }
                 let offset = ((topRow - 1 - y) * width + column) * 4
                 pixels[offset] = rgb[0]

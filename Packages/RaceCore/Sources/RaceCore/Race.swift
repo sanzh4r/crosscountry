@@ -179,6 +179,7 @@ public struct Race: Sendable {
             // A bike that leaves the ground on its rear wheel flies nose-up.
             bike.angle += bike.wheelie
             bike.wheelie = 0
+            bike.airSpin = 0
             bike.phase = .airborne
             return
         }
@@ -212,22 +213,35 @@ public struct Race: Sendable {
         bike.x += bike.vx * dt
         bike.y += bike.vy * dt - 0.5 * tuning.gravity * dt * dt
         bike.vy -= tuning.gravity * dt
-        bike.angle -= min(max(lean, -1), 1) * tuning.leanRate * dt
+        let turn = -min(max(lean, -1), 1) * tuning.leanRate * dt
+        bike.angle += turn
+        bike.airSpin += turn
         if bike.y <= terrain.height(at: bike.x) { land(&bike) }
     }
 
     /// Grades the landing by how far the bike's angle is from the slope: clean keeps the
-    /// along-slope speed, sloppy loses some, anything worse crashes.
+    /// along-slope speed, sloppy loses some, anything worse crashes. A flip that is landed cools
+    /// the engine: fully when clean, partly when sloppy.
     private func land(_ bike: inout BikeState) {
         let slope = terrain.slope(at: bike.x)
         let d = abs((bike.angle - slope).remainder(dividingBy: 2 * .pi))
         let s = max(0, bike.vx * cos(slope) + bike.vy * sin(slope))
+        let flipped = abs(bike.airSpin) >= tuning.flipSpin
+        bike.airSpin = 0
         if d <= tuning.cleanLandingAngle {
             Race.snapToTerrain(&bike, terrain: terrain, speed: s)
             bike.phase = .grounded
+            if flipped {
+                bike.flips += 1
+                bike.heat = 0
+            }
         } else if d <= tuning.crashLandingAngle {
             Race.snapToTerrain(&bike, terrain: terrain, speed: s * tuning.sloppyLandingSpeedFactor)
             bike.phase = .grounded
+            if flipped {
+                bike.flips += 1
+                bike.heat *= tuning.sloppyFlipHeatFactor
+            }
         } else {
             bike.y = terrain.height(at: bike.x)
             bike.vx = 0

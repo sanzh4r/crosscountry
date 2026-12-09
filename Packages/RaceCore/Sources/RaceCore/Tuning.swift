@@ -27,6 +27,8 @@ public struct Tuning: Codable, Equatable, Sendable {
     public var wheeliePushDownRate = 6.0      // rad/s it falls when leaning forward
     public var wheelieFlipAngle = 1.15        // lifted this far, the bike goes over backwards
     public var wheelieFloatAngle = 0.3        // lifted at least this far, mud does not slow the bike
+    public var flipSpin = 4.7                 // rad turned in one flight that count as a flip
+    public var sloppyFlipHeatFactor = 0.5     // share of the heat left after a flip landed sloppily (a clean one leaves none)
     public var wheelieMinSpeed = 3.0          // slower than this the front wheel will not come up
 
     public init() {}

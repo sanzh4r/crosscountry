@@ -2,7 +2,7 @@ import RaceCore
 import SpriteKit
 
 /// The track builder's controls and editing state: buttons along the top, a mini-map of the whole
-/// track under them, and the six pieces along the bottom to drag onto the track. The track itself
+/// track under them, and the seven pieces along the bottom to drag onto the track. The track itself
 /// is drawn by the scene from `drawnTrack`. One unit is one art pixel; the origin is the centre of
 /// the view.
 @MainActor
@@ -10,7 +10,7 @@ final class BuilderNode: SKNode {
     /// Something the scene has to do.
     enum Request { case exit, save, test, race, rename, scenery, delete }
 
-    private static let kinds: [PieceKind] = [.smallHill, .bigHill, .rockRamp, .bumps, .mud, .boostPad]
+    private static let kinds: [PieceKind] = [.smallHill, .bigHill, .rockRamp, .kicker, .bumps, .mud, .boostPad]
     private static let itemSize = (width: 48, height: 34)
     private static let itemGap: CGFloat = 4
     private static let mapSize = (width: 320, height: 14)
@@ -132,6 +132,7 @@ final class BuilderNode: SKNode {
         case .bigHill: mound(from: 9, width: 30, height: 17, hill)
         case .rockRamp: mound(from: 11, width: 26, height: 13) { $0 < 0.85 ? $0 / 0.85 : (1 - $0) / 0.15 }
         case .bumps: mound(from: 9, width: 30, height: 5) { (1 - cos(6 * .pi * $0)) / 2 }
+        case .kicker: mound(from: 14, width: 20, height: 16) { $0 < 0.65 ? ($0 / 0.65) * ($0 / 0.65) : (1 - $0) / 0.35 }
         case .mud:
             let mud = Pixel(ArtInfo.shared.sand[4])
             for x in 10..<(w - 10) { for y in ground..<(ground + 3) { canvas.set(x, y, mud) } }

@@ -18,6 +18,10 @@ public struct BikeState: Equatable, Sendable {
     public var targetLane = 1
     /// Seconds before another lane change is accepted after one was refused.
     public var laneCooldown = 0.0
+    /// Radians turned since leaving the ground, positive nose-up; 0 on the ground.
+    public var airSpin = 0.0
+    /// Flips landed without crashing since the start.
+    public var flips = 0
 
     public var speed: Double { hypot(vx, vy) }
 

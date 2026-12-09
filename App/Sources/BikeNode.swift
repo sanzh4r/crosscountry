@@ -70,6 +70,8 @@ final class BikeNode: SKNode {
         sprite.position = CGPoint(x: rear * (cos(lift) - 1) - restY * sin(lift), y: rear * sin(lift) + restY * cos(lift))
 
         if case .crashed(let remaining) = bike.phase {
+            // The tumble plays upright on the ground, however the bike came down.
+            zRotation = 0
             let progress = 1 - remaining / max(tuning.crashDuration, 0.01)
             let tumble = min(progress / BikeNode.tumbleShare, 1)
             let eased = 1 - (1 - tumble) * (1 - tumble)

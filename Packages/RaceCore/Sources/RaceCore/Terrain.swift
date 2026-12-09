@@ -9,6 +9,9 @@ public struct Terrain: Sendable {
 
     private static let rampRiseFraction = 0.85
     private static let bumpCount = 3
+    /// Share of a kicker's width taken by its curved rise; the rest is the drop behind the lip.
+    /// With the kicker's height this makes the lip about 49 degrees steep.
+    private static let kickerRiseFraction = 0.65
 
     private let segments: [Segment]
     public let length: Double
@@ -38,6 +41,10 @@ public struct Terrain: Sendable {
         case .bumps:
             let v = u * Double(Terrain.bumpCount)
             return h * (1 - cos(2 * .pi * v)) / 2
+        case .kicker:
+            // A curve that steepens all the way to the lip, so the bike leaves it at its steepest.
+            let r = Terrain.kickerRiseFraction
+            return u < r ? h * (u / r) * (u / r) : h * (1 - u) / (1 - r)
         case .mud, .boostPad:
             return 0
         }
@@ -57,6 +64,9 @@ public struct Terrain: Sendable {
         case .bumps:
             let n = Double(Terrain.bumpCount)
             dhdu = h * .pi * n * sin(2 * .pi * u * n)
+        case .kicker:
+            let r = Terrain.kickerRiseFraction
+            dhdu = u < r ? 2 * h * u / (r * r) : -h / (1 - r)
         case .mud, .boostPad:
             dhdu = 0
         }
