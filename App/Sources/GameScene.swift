@@ -919,6 +919,8 @@ final class GameScene: SKScene {
         print("view", view.bounds.size, "image", image.width, image.height)
         print("snapshot", url.path, "fps", 1 / max(view.preferredFramesPerSecond == 0 ? 0.016 : lastFrameGap, 0.001))
         print("sound", sound.status)
+        // SNAPSHOT_SOUND_TOGGLE flips the sound setting after each snapshot, as a tap on the title would.
+        if ProcessInfo.processInfo.environment["SNAPSHOT_SOUND_TOGGLE"] != nil { perform(.toggleSound) }
         if snapshotTimes.isEmpty { exit(0) }
     }
     #endif

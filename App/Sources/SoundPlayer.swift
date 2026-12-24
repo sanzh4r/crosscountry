@@ -80,38 +80,19 @@ final class SoundPlayer {
         }
     }
 
-    /// Whether sound plays even with the phone's silent switch on. Kept between launches.
-    var ignoresSilentSwitch: Bool = UserDefaults.standard.bool(forKey: "soundIgnoresSilent") {
-        didSet {
-            UserDefaults.standard.set(ignoresSilentSwitch, forKey: "soundIgnoresSilent")
-            applyCategory()
-        }
-    }
-
     /// The setting as shown on the title screen.
-    var settingName: String { !isOn ? "SOUND OFF" : ignoresSilentSwitch ? "SOUND ALWAYS" : "SOUND ON" }
+    var settingName: String { isOn ? "SOUND ON" : "SOUND OFF" }
 
-    /// Steps the setting: on (obeys the silent switch), always (ignores it), off.
+    /// Switches sound on or off.
     func cycleSetting() {
-        if !isOn {
-            ignoresSilentSwitch = false
-            isOn = true
-        } else if !ignoresSilentSwitch {
-            ignoresSilentSwitch = true
-        } else {
-            isOn = false
-        }
+        isOn.toggle()
     }
 
-    /// Ambient obeys the silent switch, playback ignores it; both play alongside the
-    /// player's own music.
+    /// Sound that is switched on plays whatever the phone's silent switch says, so the
+    /// title-screen setting is the only control; it plays alongside the player's own music.
     private func applyCategory() {
         let session = AVAudioSession.sharedInstance()
-        if ignoresSilentSwitch {
-            try? session.setCategory(.playback, options: .mixWithOthers)
-        } else {
-            try? session.setCategory(.ambient)
-        }
+        try? session.setCategory(.playback, options: .mixWithOthers)
         try? session.setActive(true)
     }
 
@@ -217,7 +198,7 @@ final class SoundPlayer {
 
     /// What is loaded and playing, for checking a build without ears.
     var status: String {
-        "engine running \(engine.isRunning), engine loop \(engineLoop != nil) playing \(enginePlayer.isPlaying) "
+        "setting \(settingName), engine running \(engine.isRunning), engine loop \(engineLoop != nil) playing \(enginePlayer.isPlaying) "
             + "level \(engineLevel) rate \(rate), rivals \(rivalLevels) pan \(rivalPlayers.map(\.pan)), boost loop \(boostLoop != nil), effects \(effects.count), "
             + "music loaded \(music != nil) playing \(music?.isPlaying ?? false), silenced \(silenced), "
             + "session \(AVAudioSession.sharedInstance().category.rawValue)"
